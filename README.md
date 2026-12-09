@@ -1,6 +1,6 @@
 # Agent Logger
 
-给 Codex、Claude Code 或 Cursor 项目添加逐回合 AI 对话日志。日志按本机日期保存在你指定的目录中；用户消息默认逐字记录，AI 回复以简短摘要记录。Skill 只在 Agent 会话中执行，不是后台录屏或定时任务。
+给 Antigravity、Codex、Claude Code、Cursor、Hermes 或 DSH 项目添加逐回合 AI 对话日志。日志按本机日期保存在你指定的目录中，单日一文件、内部按 Session 分块原地插入；用户消息默认逐字记录，AI 回复以简短摘要记录。Skill 只在 Agent 会话中执行，不是后台录屏或定时任务。
 
 > 日志可能包含你输入的代码、链接、个人信息和凭据。首次启用时先选择日志目录、要排除的记录字段，以及哪些项目配置只留在本地。建议把日志目录放在公开仓库之外。
 
@@ -10,7 +10,7 @@
 
 ```text
 请阅读这个仓库的 README.md 和 skills/agent-logger/SKILL.md，
-在当前 Git 项目启用对话日志：<在这里粘贴仓库链接>。123
+在当前 Git 项目启用对话日志：<在这里粘贴仓库链接>。
 
 动手前请依次问我：
 1. 这台设备的日志根目录绝对路径是什么？目录不存在时是否要创建？
@@ -80,21 +80,40 @@ python3 ~/Projects/example/.agents/skills/agent-logger/scripts/logger_setup.py r
 日志格式示例使用虚构数据：
 
 ```markdown
+---
+date: 2026-01-02
+sessions: 1
+turns: 1
+summary_done: false
+projects:
+  - example
+ai_clients:
+  - Codex
+updated_at: 2026-01-02 09:30:00
+---
+
 # 2026-01-02 每日记录
 
-### 回合 1 | 09:30 | laptop | example
-- **来源**：`/home/example/project` | 时区=Asia/Shanghai
+---
+
+<!-- session:id=fd273067-df19-49e8-82f7-7b7df44ab1ce | short=fd273067 | started=2026-01-02 09:30 -->
+## README Review
+> **项目**：`example` | **时间**：09:30–09:30（1 回合） | **环境**：Codex / gpt-5 | **ID**：`fd273067`
+> **来源**：`/home/example/project`
+
+### 1 | 09:30 | 请帮我检查 README
 - **用户**：
   > 请帮我检查 README
 - **回复**：检查了 README 并指出安装步骤中缺少目录配置。
 - **Skill**：agent-logger
-- **环境**：AI=Codex | 模型=未知模型
----
+- **环境**：AI=Codex | 模型=gpt-5 | 设备=laptop | 项目=example | 工具=2
 ```
 
 ## 脚本与项目文件
 
-`logger_setup.py` 有四个命令：`configure` 把当前设备的日志目录和排除字段写入 Skill 旁的 `routes.json`；`resolve` 验证该路径可写；`install` 在目标 Git 仓库复制 Skill、本机路由并写入项目规则；可选的 `register` 把 Skill 和本机路由复制到当前用户的 Codex、Claude Code 和 Cursor Skill 目录，便于在其他项目中再次安装。`register` 本身不会让所有项目自动写日志。
+`scripts/log_turn.py` 负责零读取落盘：从 stdin 或 `--json-file` 读入本轮 JSON，自动解析 `routes.json` 中的 `log_root` 与 `excluded_fields`、识别当前客户端会话 ID / 原生标题 / 模型、展开 Antigravity `@[Quote]`、持本机 `~/.agent-logger/locks/` 锁按 Session 原地插入并维护跨天续接链接。
+
+`scripts/logger_setup.py` 有四个命令：`configure` 把当前设备的日志目录和排除字段写入 Skill 旁的 `routes.json`；`resolve` 验证该路径可写；`install` 在目标 Git 仓库复制 Skill、本机路由并写入项目规则；可选的 `register` 把 Skill 和本机路由复制到当前用户的 `.agents`、Codex、Claude Code 和 Cursor Skill 目录，便于在其他项目中再次安装。`register` 本身不会让所有项目自动写日志。
 
 安装时使用 `AGENTS.override.md` 让 Codex 每轮读取 Skill，`CLAUDE.local.md` 让 Claude Code 每轮读取 Skill，`.cursor/rules/agent-logger.mdc` 用于 Cursor。使用本地模式的原因是：个人日志习惯与目录通常不应自动施加给协作者；如果团队希望统一启用，可以选择共享并审阅后提交这些文件。[Codex Skill 位置说明](https://learn.chatgpt.com/docs/build-skills)、[Claude Code 项目记忆说明](https://code.claude.com/docs/en/memory)。
 

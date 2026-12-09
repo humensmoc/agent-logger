@@ -24,7 +24,7 @@ OPTIONAL_FIELDS = (
     "user", "image_description", "reply", "device", "project", "source",
     "timezone", "files", "skills", "ai", "model",
 )
-PACKAGE_FILES = ("SKILL.md", "routes.example.json", "scripts/logger_setup.py")
+PACKAGE_FILES = ("SKILL.md", "routes.example.json", "scripts/logger_setup.py", "scripts/log_turn.py")
 AGENTS_BLOCK = """<!-- agent-logger:begin -->
 ## Conversation log
 
@@ -338,6 +338,7 @@ def install(repo, visibility, log_visibility, update=False):
 def register(update=False):
     destinations = (
         Path.home() / ".agents" / "skills" / SKILL_NAME,
+        Path.home() / ".codex" / "skills" / SKILL_NAME,
         Path.home() / ".cursor" / "skills" / SKILL_NAME,
         Path.home() / ".claude" / "skills" / SKILL_NAME,
     )

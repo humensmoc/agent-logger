@@ -57,6 +57,7 @@ class LoggerSetupTests(unittest.TestCase):
         self.assertTrue((self.repo / "AGENTS.override.md").is_file())
         self.assertTrue((self.repo / "CLAUDE.local.md").is_file())
         self.assertTrue((self.repo / ".agents/skills/agent-logger/SKILL.md").is_file())
+        self.assertTrue((self.repo / ".agents/skills/agent-logger/scripts/log_turn.py").is_file())
         self.assertTrue((self.repo / ".agents/skills/agent-logger/routes.example.json").is_file())
         self.assertTrue((self.repo / ".agents/skills/agent-logger/routes.json").is_file())
         self.assertEqual(json.loads((self.repo / ".agents/skills/agent-logger/routes.json").read_text(encoding="utf-8"))["log_root_by_host"][logger_setup.hostname()], str(self.log_root))
@@ -125,6 +126,82 @@ class LoggerSetupTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"AGENTS\.md（含对话日志规则）"):
             logger_setup.install(str(self.repo), "local", "local")
         self.assertFalse((self.repo / "AGENTS.override.md").exists())
+
+    def test_log_turn_session_grouping_and_excluded_fields(self):
+        log_script = Path(__file__).resolve().parents[1] / "skills" / "agent-logger" / "scripts" / "log_turn.py"
+        lt_spec = importlib.util.spec_from_file_location("log_turn", log_script)
+        log_turn_mod = importlib.util.module_from_spec(lt_spec)
+        lt_spec.loader.exec_module(log_turn_mod)
+
+        # Session A turn 1
+        r1 = log_turn_mod.log_turn({
+            "session_id": "aaaa1111-0000-4000-8000-000000000001",
+            "timestamp": "2026-12-07 10:00:00",
+            "project": "demo-a",
+            "source_path": "/tmp/demo-a",
+            "ai": "Codex",
+            "model": "gpt-5",
+            "session_title": "Session A",
+            "user": "first question",
+            "reply": "first answer",
+            "skills": ["agent-logger"],
+            "tool_calls": 2,
+        }, log_root=self.log_root, excluded_fields=[])
+        self.assertTrue(r1["ok"])
+        self.assertEqual(r1["turn_no"], 1)
+
+        # Session B turn 2
+        r2 = log_turn_mod.log_turn({
+            "session_id": "bbbb2222-0000-4000-8000-000000000002",
+            "timestamp": "2026-12-07 10:05:00",
+            "project": "demo-b",
+            "source_path": "/tmp/demo-b",
+            "ai": "Antigravity",
+            "model": "gemini-4-neon-medium",
+            "session_title": "Session B",
+            "user": "second question",
+            "reply": "second answer",
+            "skills": ["agent-logger"],
+            "tool_calls": 1,
+        }, log_root=self.log_root, excluded_fields=[])
+        self.assertEqual(r2["turn_no"], 2)
+
+        # Session A turn 3 should be inserted in-place under Session A (before Session B)
+        r3 = log_turn_mod.log_turn({
+            "session_id": "aaaa1111-0000-4000-8000-000000000001",
+            "timestamp": "2026-12-07 10:10:00",
+            "project": "demo-a",
+            "source_path": "/tmp/demo-a",
+            "ai": "Codex",
+            "model": "gpt-5",
+            "user": "follow up A",
+            "reply": "follow up answer A",
+            "skills": ["agent-logger"],
+            "tool_calls": 3,
+        }, log_root=self.log_root, excluded_fields=[])
+        self.assertEqual(r3["turn_no"], 3)
+
+        day_text = (self.log_root / "2026" / "12" / "2026-12-07.md").read_text(encoding="utf-8")
+        self.assertLess(day_text.index("### 3 | 10:10"), day_text.index("## Session B"))
+        self.assertIn("sessions: 2", day_text)
+        self.assertIn("turns: 3", day_text)
+
+        # Excluded fields respected
+        r4 = log_turn_mod.log_turn({
+            "session_id": "cccc3333-0000-4000-8000-000000000003",
+            "timestamp": "2026-12-07 10:20:00",
+            "project": "demo-c",
+            "source_path": "/tmp/demo-c",
+            "ai": "Codex",
+            "model": "gpt-5",
+            "session_title": "Excluded Test",
+            "user": "secret user text",
+            "reply": "brief reply",
+        }, log_root=self.log_root, excluded_fields=["user", "device", "model"])
+        self.assertTrue(r4["ok"])
+        day_text2 = (self.log_root / "2026" / "12" / "2026-12-07.md").read_text(encoding="utf-8")
+        self.assertNotIn("secret user text", day_text2)
+        self.assertIn("（已排除用户原文）", day_text2)
 
 
 if __name__ == "__main__":
